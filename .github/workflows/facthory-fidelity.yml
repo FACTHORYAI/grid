@@ -51,7 +51,7 @@ jobs:
       - uses: storytold/craft-common-actions/actions/install-linux-deps@13491f8120782bf106fb7859332929bf6c1cdb5d
       - name: pdfinfo, for page counts
         run: sudo apt-get install -y --no-install-recommends poppler-utils
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2.9.3
