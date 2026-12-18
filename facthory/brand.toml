@@ -90,7 +90,8 @@ licence = "MIT"
 
 [files]
 # Never touched: upstream's licences and notices stay exactly as written (Apache-2.0 §4).
-skip = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", ".github"]
+# ... and the golden text of an error that craft-gridcraft-format (craft-libs, unmodified) words with upstream's name.
+skip = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", ".github", "crates/engine/tests/golden/bad.error.txt"]
 # Credit files: only tokens marked credits = true (ids, paths, URLs) apply, so upstream's authors
 # keep their credit while the paths they name follow the renames.
 credits = ["ATTRIBUTION.md", "contributors"]
