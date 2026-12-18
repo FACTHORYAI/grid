@@ -42,7 +42,15 @@
     {
       "layers": [
         {
-          "image-name": "facthorygrid-layer.png",
+          "image-name-specializations": [
+            {
+              "value": "facthorygrid-layer-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "facthorygrid-layer-dark.png"
+            }
+          ],
           "name": "glyph"
         }
       ],

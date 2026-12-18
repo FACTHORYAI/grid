@@ -15,7 +15,7 @@ Files Facthory adds to upstream's tree, and nothing else:
 | `facthory/brand.toml` | The brand as data: names, app ids, links, publisher, the exact edits, the installer GUID namespace, the mark check |
 | `facthory/rebrand.py` | Applies `brand.toml` to a checkout (`apply`) and checks shipped files for upstream marks (`check`) |
 | `facthory/icons/grid.svg` | The Facthory Grid icon's glyph: with icons' `table` in its Chrome style (MIT, `LICENSE-withicons.txt`), recoloured; the source of the icon files, never edited |
-| `facthory/icons/grid-macos.svg`, `facthory/icons/grid-flat.svg`, `facthory/icons/grid-layer.svg` | Written by `facthory/icons/fit.py` from that glyph: on Apple's grid (an 824 of 1024 tile, the glyph at about 75% of its width) for the `.icns`, free-form at 88% of the canvas, cut-outs transparent, for Windows, Linux and the scalable icon, and the glyph alone on a transparent canvas, at the same share of it, as the layer of the macOS 26 icon |
+| `facthory/icons/grid-macos.svg`, `facthory/icons/grid-flat.svg`, `facthory/icons/grid-layer.svg`, `facthory/icons/grid-layer-light.svg` | Written by `facthory/icons/fit.py` from that glyph: on Apple's grid (an 824 of 1024 tile, the glyph at about 75% of its width) for the `.icns`, free-form at 88% of the canvas, cut-outs transparent, for Windows, Linux and the scalable icon, and the glyph alone on a transparent canvas, at the same share of it, as the layer of the macOS 26 icon: `grid-layer.svg` as it is (pale, for the dark appearance) and `grid-layer-light.svg` with the colours of its gradients moved to the darker end of the same hue (for the light appearance) |
 | `facthory/icons/LICENSE-withicons.txt` | The glyph's MIT licence; `render.py` copies its text into `ATTRIBUTION.md`, which the packages ship |
 | `facthory/icons/fit.py` | Measures the glyph and fits it to each platform's icon frame (see Icons) |
 | `facthory/icons/render.py` | Renders the icon set (`facthory/icons/app-icon/`, committed: `.icns`, `.ico`, hicolor PNGs, the scalable icon, the Icon Composer bundle `<base>.icon` of the macOS 26 icon, and the Facthory mark for the About box in a light and a dark file) with resvg, and credits it in `ATTRIBUTION.md` |
@@ -239,7 +239,7 @@ glyph is never redrawn or recoloured. Which macOS shows what:
 | macOS 11 to 15 | `CFBundleIconFile` → `Contents/Resources/<name>.icns` | one icon, the light tile, always: those systems have no per-appearance app icons, so a white tile in a dark Dock cannot be fixed there by any file |
 
 What ships: `facthory/icons/app-icon/facthorygrid.icon/` (written by `render.py`: `icon.json` with the light fill, the
-dark fill and one layer, `Assets/facthorygrid-layer.png`, the glyph alone on a transparent canvas) is copied to
+dark fill and one layer whose glyph has an image per appearance, `Assets/facthorygrid-layer-light.png` (the glyph in the darker variation of its colours, for the white tile) and `Assets/facthorygrid-layer-dark.png` (the glyph as it is, pale, for the dark tile), each the glyph alone on a transparent canvas; the layer names them only in `image-name-specializations`, with no `image-name`, because Xcode 27.3's `ictool` and `actool` ignore the specializations when it is there) is copied to
 `assets/app-icon/` with the rest of the set. `packaging/macos/package.sh` calls `facthory/appicon.py build` (a rule
 in `brand.toml`) after the bundle's files are in place and before it is signed: it selects Xcode 26.0.1 (the
 `macos-15` image has it beside its default 16.4), runs `actool` as Tauri's bundler does with
