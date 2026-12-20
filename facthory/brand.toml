@@ -15,6 +15,20 @@ name = "GridCraft"
 team = "ArtCraft team"
 repository = "https://github.com/storytold/gridcraft"
 
+# Upstream's git dependencies whose source is carried in this repository (facthory/vendor_libs.py: an archive each,
+# unmodified, at the revision Cargo.lock pins). rebrand.py unpacks it, builds against it through `[patch]`
+# path entries and brands it like the rest, so no mark of the library reaches what ships. Its licences,
+# NOTICE and ATTRIBUTION files are never touched (skip above).
+[[vendor]]
+url = "https://github.com/storytold/craft-libs"
+dir = "third_party/craft-libs"
+licence = "MIT OR Apache-2.0"
+
+[[vendor]]
+url = "https://github.com/storytold/vectorcraft.git"
+dir = "third_party/vectorcraft"
+licence = "MIT OR Apache-2.0"
+
 [icon]
 # The glyph is grid.svg, unchanged; facthory/icons/fit.py places it: grid-macos.svg (Apple's grid), grid-flat.svg
 # (Windows, Linux, the scalable icon) and grid-layer.svg (the layer of the macOS 26 appearance-aware icon).
@@ -25,6 +39,7 @@ svg = "grid-flat.svg"
 base = "facthorygrid"
 macos_svg = "grid-macos.svg"
 layer_svg = "grid-layer.svg"
+layer_light_svg = "grid-layer-light.svg"
 author = "with icons contributors; recoloured by Bandpey GmbH"
 source = "`table` in with icons' Chrome style (https://github.com/withevergrow/withicons at 996cc78), recoloured to the Grid colours"
 licence = "MIT"
@@ -89,10 +104,18 @@ licence = "MIT"
 
 [files]
 # Never touched: upstream's licences and notices stay exactly as written (Apache-2.0 §4).
-skip = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", ".github"]
+skip = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", ".github", "third_party/*/LICENSE*", "third_party/*/NOTICE", "third_party/*/ATTRIBUTION.md", "third_party/*/src/licenses/*"]
 # Credit files: only tokens marked credits = true (ids, paths, URLs) apply, so upstream's authors
 # keep their credit while the paths they name follow the renames.
 credits = ["ATTRIBUTION.md", "contributors"]
+# Names kept as written: upstream's credit (which the ArtCraft token would turn into ours), and the
+# address of the carried repository the manifests name (facthory/vendor_libs.py; its crates' names
+# follow the tokens, its address does not).
+keep = [
+  "ArtCraft Team",
+  "ArtCraft team",
+  "storytold/vectorcraft.git",
+]
 # The ArtCraft marks, licensed only for unmodified GridCraft (docs/brand/LICENSE-brand.txt).
 delete = ["docs/brand"]
 
@@ -100,8 +123,24 @@ delete = ["docs/brand"]
 # Rules before the tokens, on upstream's text. Each fails the build when upstream moves it.
 
 [[rule]]
-why = "ProgIDs, the AppDir and other dotted names cannot take the space in the display name"
-files = ["packaging/*", "apps/*"]
+why = "The carried sources (third_party/) keep their own attribution files; `cargo xtask assets` asks ATTRIBUTION.md for rows of this repository's files, not for theirs"
+files = "xtask/src/assets.rs"
+find = "pub fn is_asset(path: &str) -> bool {\n"
+replace = "pub fn is_asset(path: &str) -> bool {\n    if path.starts_with(\"third_party/\") {\n        return false;\n    }\n"
+count = 1
+
+# `optional = true`: no match is fine (a rule that is about what upstream may or may not say).
+[[rule]]
+why = "Comments in the root manifest that name upstream's repositories do not ship, and name them"
+files = "Cargo.toml"
+regex = true
+find = '(?m)^[ \t]*#[^\n]*storytold[^\n]*\n'
+replace = ""
+optional = true
+
+[[rule]]
+why = "ProgIDs, the AppDir and other dotted names cannot take the space in the display name (also in the code and the carried sources: a raw string of XML cannot be told from code by the tokens)"
+files = ["packaging/*", "apps/*", "crates/*", "third_party/*"]
 find = 'GridCraft\.(?=[A-Z])'
 replace = 'FacthoryGrid.'
 regex = true
@@ -119,7 +158,7 @@ files = "crates/ui-egui/src/i18n/*.rs"
 find = '"Join the ArtCraft Discord"(\s*(?:=>|,)\s*)"[^"]*"'
 replace = '"Report a problem on GitHub"\1"Report a problem on GitHub"'
 regex = true
-count = 7
+count = 9
 
 [[rule]]
 why = "macOS Help menu: the Discord item"
@@ -314,6 +353,13 @@ count = 1
 # account's app-specific password: package.sh reads the key's file, id and issuer (the release
 # workflow writes the .p8 under $RUNNER_TEMP, mode 600, and removes it again).
 [[rule]]
+why = "The flatpak script's pattern for upstream's nightly id (escaped dots, so no token matches it); only the nightly flavour uses it"
+files = "packaging/linux/flatpak-bundle.sh"
+find = 'ai\.storyteller\.gridcraft'
+replace = 'com\.facthory\.grid'
+count = 1
+
+[[rule]]
 why = "Notarization takes an API key: the script's header"
 files = "packaging/macos/package.sh"
 find = '''# Notarization (env; all three needed, and a real identity):
@@ -369,7 +415,18 @@ count = 1
 [[rule]]
 why = "No self-update helper of upstream's flow at start"
 files = "apps/gridcraft/src/main.rs"
-find = "    // The restart helper a self-update spawns: it finishes the swap and relaunches, then exits.\n    if let Some(done) = craft_update::self_update::finish(&gridcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {\n        if let Err(e) = done {\n            eprintln!(\"GridCraft update helper failed: {e}\");\n            std::process::exit(1);\n        }\n        return Ok(());\n    }\n"
+find = '''    // The restart helper a self-update spawns: it finishes the swap and relaunches, then exits.
+    // A nightly has no updater, so it never runs this and never inherits a stable swap.
+    if !nightly
+        && let Some(done) = craft_update::self_update::finish(&gridcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>())
+    {
+        if let Err(e) = done {
+            eprintln!("GridCraft update helper failed: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+'''
 replace = ""
 count = 1
 
@@ -455,6 +512,7 @@ to = "FACTHORY_GRID"
 [[token]]
 from = "GridCraft"
 to = "Facthory Grid"
+code = "FacthoryGrid"
 
 [[token]]
 from = "Gridcraft"
@@ -482,7 +540,7 @@ files = ["packaging/windows/*.wxs", "packaging/windows/install-policy.json"]
 phase = "after"
 why = "About: who makes it and what it is based on (brand licence: plain-text credit allowed)"
 files = "crates/ui-egui/src/dialogs/about.rs"
-find = 'ui.label("A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft.");'
+find = 'ui.label("A clean-room, open-source, Rust-native spreadsheet. Part of Facthory.");'
 replace = 'ui.label("A free, open-source spreadsheet from Facthory. Based on GridCraft by the ArtCraft team.");'
 count = 1
 
@@ -515,7 +573,7 @@ files = "ATTRIBUTION.md"
 find = '^(\| `assets/app-icon/(?!facthory[a-z]+-logo-)(?![^`]*\.icon/)[^`]+\.(?:svg|png|ico|icns)` \|).*$'
 replace = '\1 with icons contributors; recoloured by Bandpey GmbH | `table` from with icons (Chrome style), recoloured (`facthory/icons/grid.svg`; on a tile for macOS, `facthory/icons/grid-macos.svg`), rendered by `facthory/icons/render.py` | MIT | Facthory Grid app icon |'
 regex = true
-count = 14
+count = 19
 
 [[rule]]
 phase = "after"
@@ -540,8 +598,8 @@ count = 1
 phase = "after"
 why = "The About box's logo: drawn above the name, the mark of the window's theme"
 files = "crates/ui-egui/src/dialogs/about.rs"
-find = "        _ => {\n            ui.heading(\"Facthory Grid\");\n"
-replace = "        _ => {\n            crate::facthory_logo::show(ui);\n            ui.heading(\"Facthory Grid\");\n"
+find = "        _ => {\n            ui.heading(crate::channel::name());\n"
+replace = "        _ => {\n            crate::facthory_logo::show(ui);\n            ui.heading(crate::channel::name());\n"
 count = 1
 
 # The updater (facthory/update/facthory_update.rs, copied below): its module and its calls from
@@ -566,16 +624,16 @@ count = 1
 phase = "after"
 why = "The updater's notice"
 files = "apps/facthorygrid/src/main.rs"
-find = "        self.1.show(&mut self.0, ui);\n"
-replace = "        self.1.show(&mut self.0, ui);\n        facthory_update::ui(ui.ctx());\n"
+find = "        self.windows.show(&mut self.app, ui);\n"
+replace = "        self.windows.show(&mut self.app, ui);\n        facthory_update::ui(ui.ctx());\n"
 count = 1
 
 [[rule]]
 phase = "after"
 why = "A downloaded update installs as the app quits (on_exit runs on every way of quitting)"
 files = "apps/facthorygrid/src/main.rs"
-find = "        save_prefs(&self.0);\n"
-replace = "        save_prefs(&self.0);\n        facthory_update::on_exit();\n"
+find = "        save_prefs(&self.app);\n"
+replace = "        save_prefs(&self.app);\n        facthory_update::on_exit();\n"
 count = 1
 
 # ---------------------------------------------------------------------------------------------
@@ -619,11 +677,199 @@ to = "README.md"
 # ---------------------------------------------------------------------------------------------
 # `rebrand.py check`: no upstream mark in what ships, except the credits above.
 
+# ---------------------------------------------------------------------------------------------
+# Carried upstream sources (third_party/, facthory/vendor_libs.py) are branded by these same tokens,
+# so they hold the names of upstream's other apps and of its launcher too: the Craft suite's apps
+# become Facthory's (Page, Grid, Deck) and the others ones named alike, one word each, so no list of
+# apps, theme key or profile name ends up with two entries of one name.
+
+[[token]]
+from = "WORDCRAFT"
+to = "FACTHORY_PAGE"
+
+[[token]]
+from = "WordCraft"
+to = "Facthory Page"
+code = "FacthoryPage"
+
+[[token]]
+from = "Wordcraft"
+to = "FacthoryPage"
+
+[[token]]
+from = "wordcraft"
+to = "facthorypage"
+
+[[token]]
+from = "DECKCRAFT"
+to = "FACTHORY_DECK"
+
+[[token]]
+from = "DeckCraft"
+to = "Facthory Deck"
+code = "FacthoryDeck"
+
+[[token]]
+from = "Deckcraft"
+to = "FacthoryDeck"
+
+[[token]]
+from = "deckcraft"
+to = "facthorydeck"
+
+[[token]]
+from = "PHOTOCRAFT"
+to = "FACTHORY_PHOTO"
+
+[[token]]
+from = "PhotoCraft"
+to = "Facthory Photo"
+code = "FacthoryPhoto"
+
+[[token]]
+from = "Photocraft"
+to = "FacthoryPhoto"
+
+[[token]]
+from = "photocraft"
+to = "facthoryphoto"
+
+[[token]]
+from = "FILMCRAFT"
+to = "FACTHORY_FILM"
+
+[[token]]
+from = "FilmCraft"
+to = "Facthory Film"
+code = "FacthoryFilm"
+
+[[token]]
+from = "Filmcraft"
+to = "FacthoryFilm"
+
+[[token]]
+from = "filmcraft"
+to = "facthoryfilm"
+
+[[token]]
+from = "EFFECTCRAFT"
+to = "FACTHORY_EFFECT"
+
+[[token]]
+from = "EffectCraft"
+to = "Facthory Effect"
+code = "FacthoryEffect"
+
+[[token]]
+from = "Effectcraft"
+to = "FacthoryEffect"
+
+[[token]]
+from = "effectcraft"
+to = "facthoryeffect"
+
+[[token]]
+from = "LIGHTCRAFT"
+to = "FACTHORY_LIGHT"
+
+[[token]]
+from = "LightCraft"
+to = "Facthory Light"
+code = "FacthoryLight"
+
+[[token]]
+from = "Lightcraft"
+to = "FacthoryLight"
+
+[[token]]
+from = "lightcraft"
+to = "facthorylight"
+
+[[token]]
+from = "DESIGNCRAFT"
+to = "FACTHORY_DESIGN"
+
+[[token]]
+from = "DesignCraft"
+to = "Facthory Design"
+code = "FacthoryDesign"
+
+[[token]]
+from = "Designcraft"
+to = "FacthoryDesign"
+
+[[token]]
+from = "designcraft"
+to = "facthorydesign"
+
+[[token]]
+from = "VECTORCRAFT"
+to = "FACTHORY_VECTOR"
+
+[[token]]
+from = "VectorCraft"
+to = "Facthory Vector"
+code = "FacthoryVector"
+
+[[token]]
+from = "Vectorcraft"
+to = "FacthoryVector"
+
+[[token]]
+from = "vectorcraft"
+to = "facthoryvector"
+
+[[token]]
+from = "PDFCRAFT"
+to = "FACTHORY_PDF"
+
+[[token]]
+from = "PdfCraft"
+to = "Facthory PDF"
+code = "FacthoryPDF"
+
+[[token]]
+from = "PDFCraft"
+to = "Facthory PDF"
+code = "FacthoryPDF"
+
+[[token]]
+from = "Pdfcraft"
+to = "FacthoryPdf"
+
+[[token]]
+from = "pdfcraft"
+to = "facthorypdf"
+
+# The launcher and the team's other names: Facthory has no launcher, so what names it names Facthory.
+[[token]]
+from = "ArtCraft Launcher"
+to = "Facthory"
+
+[[token]]
+from = "getartcraft"
+to = "facthory"
+
+[[token]]
+from = "ARTCRAFT"
+to = "FACTHORY"
+
+[[token]]
+from = "ArtCraft"
+to = "Facthory"
+
+[[token]]
+from = "artcraft"
+to = "facthory"
+
+
 [check]
 paths = ["packaging", "assets", "apps/*/build.rs", "apps/*/index.html", "Cargo.toml", "omastore.toml"]
 # Developer notes and scripts under packaging/ do not ship; app-build.rs.in is a one-time
 # template already moved to apps/*/build.rs (docs/releasing.md).
-exclude = ["*/tests/*", "*.png", "*.ico", "*.icns", "*.md", "*.py", "*.rs.in"]
+exclude = ["*/tests/*", "*.png", "*.ico", "*.icns", "*.md", "*.py", "*.rs.in", "packaging/*nightly*"]
+# ... and upstream's Nightly channel (packaging/*nightly*: its scripts name the ArtCraft Launcher and
+# the sibling apps; Facthory has no Nightly, and nothing of it ships).
 # These also keep upstream's updater out: its feeds are its repositories (storytold/<app>) and
 # its ids ai.storyteller.<app>, and it names the ArtCraft Launcher, so a build that links it
 # again fails here (it did: craft-update, upstream releases of 2026-10).
@@ -638,6 +884,7 @@ allow = [
   'based on GridCraft, copyright (c) the GridCraft authors.',
   # Build input used unmodified (Cargo git dependency), not a product surface.
   'https://github.com/storytold/craft-libs',
+  'https://github.com/storytold/vectorcraft.git',
   # Upstream's forks of egui and winit (Cargo git dependencies), and the translations the
   # Flatpak recipe checks out: build inputs used unmodified.
   'https://github.com/storytold/egui.git',

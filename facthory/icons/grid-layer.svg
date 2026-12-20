@@ -2,7 +2,7 @@
 <!-- Facthory Grid icon layer for macOS: grid.svg (with icons, Chrome style, MIT; LICENSE-withicons.txt),
      recoloured by Bandpey GmbH, scaled and placed by facthory/icons/fit.py on the canvas that is the whole tile of the
      appearance-aware icon: the glyph's box 76% of its width, as on the .icns tile.
-     The glyph itself is unchanged; the tile is the system's, filled by icon.json. -->
+     The glyph for the DARK appearance, as it is (pale, for the dark tile). The tile is the system's, filled by icon.json. -->
 <svg x="13.76" y="25.06" width="1004.31" height="1004.31" viewBox="0 0 512 512"><!-- Facthory Grid app icon: `table` from with icons, Chrome style (https://github.com/withevergrow/withicons,
      996cc78), MIT, Copyright (c) 2026 with icons contributors (LICENSE-withicons.txt).
      Recoloured by Bandpey GmbH: each grey of the chrome ramp moved to the same place on the
