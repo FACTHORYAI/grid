@@ -86,6 +86,13 @@ releases (see Updates).
 
 ## Releases
 
+The version is upstream's, in `Cargo.toml`. A fix of ours that can't wait for upstream's next
+release gets the next patch number in `brand.toml` (`[release]`, today 0.20.1 on 0.20.0): the brand
+writes it into the branded `Cargo.toml`, and the release notes say both numbers. Once upstream's
+number is higher it counts again. When upstream releases the very number we have taken, or one
+below it, the branded build stops and says so: raise ours to the next free number, since tags
+can't move and the apps only take a higher version (`facthory/version.py`, `test_version.py`).
+
 A release is an explicit act. Merging to `main` releases nothing by default. A manual run of
 `.github/workflows/facthory-release.yml` from `main` with `publish` (`gh workflow run
 facthory-release.yml -R FACTHORYAI/<app> --ref main -f publish=true`) is a release when the
@@ -181,6 +188,16 @@ starts again without a window and without coming to the front (`--without-window
 once a version, noted as `unattended` in `update.json`; after a failure the version still installs
 when the app quits.
 
+Whether this copy can take the update's place is looked at before the download: a copy in a
+read-only folder, or without a signature, only gets the notice with the link. A version is
+downloaded by itself once a day at most, across restarts (`tried` in `update.json`), so a copy
+where the install does not take says so instead of downloading it at every start. Check for Updates
+tries at once.
+
+A file double-clicked in the second in which the app ends to install an update can go unanswered:
+macOS hands it to the process that is ending. A second double-click opens it. The app cannot see
+such a file any more, and only updates by itself after a minute without a window.
+
 | Copy | How it updates |
 | ---- | -------------- |
 | macOS app in a writable folder | The new bundle takes the old one's place after the app quits |
@@ -208,6 +225,14 @@ apart because it needs `unsafe` to register the handler, which the workspace for
 else. `facthory/dock/last_window.rs` opens the window. `cargo test -p facthory-dock` sends the
 process a real click without a window on the screen; `last_window_tests.rs` goes through the
 close, the click and the quit in the interface's headless harness.
+
+A question or an error that comes up with no window open, such as the password of a workbook opened
+from the Finder, opens one. A window in full screen leaves it before it is hidden, or its black
+space would stay behind.
+
+Quitting always ends. While a print job is still being sent, Quit says so and Quit again goes on
+without it (`facthory/dock/print_hold.rs`). As the app leaves, a downloaded update is handed over
+first, then the print job has a few seconds, and a watch ends the process after ten.
 
 ## The check
 

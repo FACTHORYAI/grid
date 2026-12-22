@@ -15,6 +15,13 @@ name = "GridCraft"
 team = "ArtCraft team"
 repository = "https://github.com/storytold/gridcraft"
 
+# A release of our own on top of upstream's: facthory/version.py says how the two numbers relate. Remove the
+# table once upstream's number is higher.
+[release]
+version = "0.20.1"
+upstream = "0.20.0"
+new = "on macOS a click on the Dock icon opens a window again after the last one was closed, and so does a file from the Finder that needs a password or is damaged; updates reach every copy at its next check, and Help > Check for Updates installs one there and then; a print job that hangs no longer keeps the app from quitting."
+
 # Upstream's git dependencies whose source is carried in this repository (facthory/vendor_libs.py: an archive each,
 # unmodified, at the revision Cargo.lock pins). rebrand.py unpacks it, builds against it through `[patch]`
 # path entries and brands it like the rest, so no mark of the library reaches what ships. Its licences,
@@ -618,6 +625,78 @@ count = 1
 
 [[rule]]
 phase = "after"
+why = "The root window in full screen is the windows' state"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "    root_hidden: bool,\n}\n"
+replace = "    root_hidden: bool,\n    full_screen: last_window::FullScreen,\n}\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... from the start"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "quit_with_last_window, root_hidden: false }"
+replace = "quit_with_last_window, root_hidden: false, full_screen: Default::default() }"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... and leaves it before the window is hidden"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "            } else if !self.root_hidden {\n"
+replace = "            } else if !self.root_hidden && self.may_hide(ctx) {\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "A question or an error that comes up with no window open gets one: a workbook from the Finder with a password, or a damaged one"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "    pub fn logic(&mut self, app: &mut SheetApp, ctx: &egui::Context) {\n"
+replace = "    pub fn logic(&mut self, app: &mut SheetApp, ctx: &egui::Context) {\n        app.watch_print_hold();\n        self.show_what_waits(app);\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "A print job that is still being sent holds the quit once, and says so (print_hold.rs)"
+files = "crates/ui-egui/src/app.rs"
+find = "mod print;\n"
+replace = "mod print;\npub(crate) mod print_hold;\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... in the app's state"
+files = "crates/ui-egui/src/lib.rs"
+find = "    pub printing: printing::State,\n"
+replace = "    pub printing: printing::State,\n    print_hold: app::print_hold::PrintHold,\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... from the start"
+files = "crates/ui-egui/src/app.rs"
+find = "            printing: Default::default(),\n"
+replace = "            printing: Default::default(),\n            print_hold: Default::default(),\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... when Quit is chosen"
+files = "crates/ui-egui/src/app/quit.rs"
+find = "    pub fn request_quit(&mut self, ctx: &egui::Context) {\n"
+replace = "    pub fn request_quit(&mut self, ctx: &egui::Context) {\n        if self.print_holds_quit(ctx) {\n            return;\n        }\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... and as the root closes, which leaves the next close a window's own"
+files = "crates/ui-egui/src/app/quit.rs"
+find = "        if self.printing.busy() {\n"
+replace = "        if self.print_holds_close() {\n"
+count = 1
+
+[[rule]]
+phase = "after"
 why = "Its tests use upstream's window rig"
 files = "crates/ui-egui/tests/doc_windows.rs"
 find = "use serde_json::json;\n\nthread_local! {\n"
@@ -717,7 +796,7 @@ count = 1
 
 [[rule]]
 phase = "after"
-why = "A click in the Dock opens a window"
+why = "A click in the Dock opens a window, and the windows learn of full screen"
 files = "apps/facthorygrid/src/main.rs"
 find = "            apple_events::poll(&self.apple_events, &mut self.app, ctx);\n"
 replace = """
@@ -725,6 +804,7 @@ replace = """
             if self.dock.as_ref().is_some_and(facthory_dock::Dock::take_click) {
                 self.windows.show_a_window(&mut self.app);
             }
+            self.windows.fills_screen(self.dock.as_ref().is_some_and(facthory_dock::Dock::fills_screen));
 """
 count = 1
 
@@ -785,6 +865,10 @@ from = "dock/last_window.rs"
 to = "crates/ui-egui/src/doc_windows/last_window.rs"
 
 [[copy]]
+from = "dock/print_hold.rs"
+to = "crates/ui-egui/src/app/print_hold.rs"
+
+[[copy]]
 from = "dock/last_window_tests.rs"
 to = "crates/ui-egui/tests/doc_windows/last_window.rs"
 
@@ -826,10 +910,18 @@ count = 1
 
 [[rule]]
 phase = "after"
-why = "A downloaded update installs as the app quits (on_exit runs on every way of quitting)"
+why = "The app ends however its waits go (on_exit runs on every way of quitting): a downloaded update is handed over first, once the preferences are saved, then the print job has a few seconds"
 files = "apps/facthorygrid/src/main.rs"
-find = "        save_prefs(&self.app);\n"
-replace = "        save_prefs(&self.app);\n        facthory_update::on_exit();\n"
+find = "        print::finish_pending_jobs();\n        save_prefs(&self.app);\n"
+replace = """
+        #[cfg(not(test))]
+        facthory_update::end_within(facthory_update::END_LIMIT);
+        save_prefs(&self.app);
+        facthory_update::on_exit();
+        if !facthory_update::wait_at_most(std::time::Duration::from_secs(5), print::finish_pending_jobs) {
+            log::warn!("the print job did not end: leaving without it");
+        }
+"""
 count = 1
 
 # ---------------------------------------------------------------------------------------------
