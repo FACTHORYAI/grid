@@ -189,10 +189,10 @@ once a version, noted as `unattended` in `update.json`; after a failure the vers
 when the app quits.
 
 Whether this copy can take the update's place is looked at before the download: a copy in a
-read-only folder, or without a signature, only gets the notice with the link. A version is
-downloaded by itself once a day at most, across restarts (`tried` in `update.json`), so a copy
-where the install does not take says so instead of downloading it at every start. Check for Updates
-tries at once.
+read-only folder, or without a signature, only gets the notice with the link. A version
+that arrived whole and did not install is downloaded again a day later at the earliest, across
+restarts (`tried` in `update.json`): such a copy says so instead of downloading it at every start.
+A download that broke off starts again at the next check. Check for Updates tries at once.
 
 A file double-clicked in the second in which the app ends to install an update can go unanswered:
 macOS hands it to the process that is ending. A second double-click opens it. The app cannot see
@@ -229,6 +229,10 @@ close, the click and the quit in the interface's headless harness.
 A question or an error that comes up with no window open, such as the password of a workbook opened
 from the Finder, opens one. A window in full screen leaves it before it is hidden, or its black
 space would stay behind.
+
+Text still being typed in a cell or a field is entered before a close or a quit asks
+(`facthory/dock/fields.rs`): the fields write theirs as they lose the focus, which a close button
+does not take from them.
 
 Quitting always ends. While a print job is still being sent, Quit says so and Quit again goes on
 without it (`facthory/dock/print_hold.rs`). As the app leaves, a downloaded update is handed over

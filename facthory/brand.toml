@@ -660,7 +660,7 @@ phase = "after"
 why = "A print job that is still being sent holds the quit once, and says so (print_hold.rs)"
 files = "crates/ui-egui/src/app.rs"
 find = "mod print;\n"
-replace = "mod print;\npub(crate) mod print_hold;\n"
+replace = "pub(crate) mod fields;\nmod print;\npub(crate) mod print_hold;\n"
 count = 1
 
 [[rule]]
@@ -668,7 +668,7 @@ phase = "after"
 why = "... in the app's state"
 files = "crates/ui-egui/src/lib.rs"
 find = "    pub printing: printing::State,\n"
-replace = "    pub printing: printing::State,\n    print_hold: app::print_hold::PrintHold,\n"
+replace = "    pub printing: printing::State,\n    print_hold: app::print_hold::PrintHold,\n    fields: app::fields::Fields,\n"
 count = 1
 
 [[rule]]
@@ -676,15 +676,15 @@ phase = "after"
 why = "... from the start"
 files = "crates/ui-egui/src/app.rs"
 find = "            printing: Default::default(),\n"
-replace = "            printing: Default::default(),\n            print_hold: Default::default(),\n"
+replace = "            printing: Default::default(),\n            print_hold: Default::default(),\n            fields: Default::default(),\n"
 count = 1
 
 [[rule]]
 phase = "after"
-why = "... when Quit is chosen"
+why = "... when Quit is chosen, which also waits for text still being typed in a field (fields.rs)"
 files = "crates/ui-egui/src/app/quit.rs"
 find = "    pub fn request_quit(&mut self, ctx: &egui::Context) {\n"
-replace = "    pub fn request_quit(&mut self, ctx: &egui::Context) {\n        if self.print_holds_quit(ctx) {\n            return;\n        }\n"
+replace = "    pub fn request_quit(&mut self, ctx: &egui::Context) {\n        if self.print_holds_quit(ctx) || self.a_field_holds_the_quit(ctx) {\n            return;\n        }\n"
 count = 1
 
 [[rule]]
@@ -693,6 +693,56 @@ why = "... and as the root closes, which leaves the next close a window's own"
 files = "crates/ui-egui/src/app/quit.rs"
 find = "        if self.printing.busy() {\n"
 replace = "        if self.print_holds_close() {\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "Where the app quits with its last window, that waits for the print job without asking again each frame"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "                if !app.allow_close {\n"
+replace = "                if !app.allow_close && !app.printing.busy() {\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "A window that closes, or a quit, waits for the text still being typed in a field: the field writes it as the window is drawn"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "                app.ui(ui);\n"
+replace = "                app.write_the_field(ui.ctx(), *w);\n                app.ui(ui);\n                app.note_the_field(ui.ctx(), *w);\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... when its close button is pressed"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "        let window = *self.list.get(id)?;\n        app.enter_window(window);\n"
+replace = """
+        let window = *self.list.get(id)?;
+        if app.a_field_holds_the_close(window) {
+            return None;
+        }
+        app.enter_window(window);
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... and goes on after it"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "        let target = requested.or_else(|| self.list.active().and_then(|id| self.list.get(id).copied()));\n"
+replace = """
+        let goes_on = app.fields_are_written();
+        for window in goes_on.closes {
+            if let Some(w) = self.find(window).and_then(|id| self.close_requested(app, id)) {
+                requested = Some(w);
+            }
+        }
+        if goes_on.quits {
+            app.request_quit(&ctx);
+            requested = app.session.active_window();
+        }
+        let target = requested.or_else(|| self.list.active().and_then(|id| self.list.get(id).copied()));
+"""
 count = 1
 
 [[rule]]
@@ -863,6 +913,10 @@ to = "crates/dock"
 [[copy]]
 from = "dock/last_window.rs"
 to = "crates/ui-egui/src/doc_windows/last_window.rs"
+
+[[copy]]
+from = "dock/fields.rs"
+to = "crates/ui-egui/src/app/fields.rs"
 
 [[copy]]
 from = "dock/print_hold.rs"

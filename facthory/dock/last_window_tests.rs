@@ -192,3 +192,59 @@ fn a_window_in_full_screen_leaves_it_before_it_is_hidden() {
     let sent = desk.frames(1);
     assert!(sent_to(&sent, ViewportId::ROOT, &ViewportCommand::Visible(false)), "{sent:?}");
 }
+
+/// Where the app quits with its last window (Windows, Linux), a print job holds that for as long as
+/// it takes, and the app ends by itself once the job has.
+#[test]
+fn the_last_window_waits_for_a_print_job_and_then_quits() {
+    let mut desk = Desk::new(true);
+    let job = print_for_ever(&mut desk);
+    let mut sent = desk.close(desk.window_of(0));
+    sent.extend(desk.answer(SaveAnswer::DontSave));
+    sent.extend(desk.frames(5));
+    assert!(!sent_to(&sent, ViewportId::ROOT, &ViewportCommand::Close) && !desk.app.allow_close, "{sent:?}");
+    job.send(Ok("job 7".into())).unwrap();
+    let sent = desk.frames(3);
+    assert!(sent_to(&sent, ViewportId::ROOT, &ViewportCommand::Close) && desk.app.allow_close, "{sent:?}");
+}
+
+/// Text still being typed, in a cell or in a field that writes it as it loses the focus (a sheet's
+/// name): the red button and Quit write it into the workbook and ask about it.
+#[test]
+fn text_still_being_typed_is_written_and_asked_about() {
+    for (in_a_cell, quit) in [(true, false), (true, true), (false, false), (false, true)] {
+        let case = format!("in a cell: {in_a_cell}, quit: {quit}");
+        let mut desk = Desk::new(false);
+        if in_a_cell {
+            desk.app.begin_edit(Some("typed".into()), false);
+        } else {
+            desk.app.grid.renaming_tab = Some(0);
+            desk.app.grid.rename_text = "typed".into();
+        }
+        desk.frames(3);
+        assert!(!desk.app.session.documents()[0].is_dirty(), "{case}: still a draft");
+        if quit {
+            desk.frame_with(|app, ctx| app.request_quit(ctx));
+            desk.frames(3);
+        } else {
+            desk.close(desk.window_of(0));
+            desk.frames(2);
+        }
+        assert_eq!(desk.app.dialog.as_ref().map(|d| d.name()), Some("saveChanges"), "{case}: it asks");
+        assert!(!desk.app.allow_close);
+        let wb = &desk.app.session.documents()[0].wb;
+        if in_a_cell {
+            let shown = desk.app.session.execute("cell.get", json!({"cell": "A1"})).unwrap().to_string();
+            assert!(shown.contains("typed"), "{case}: {shown}");
+        } else {
+            assert_eq!(wb.sheets[0].name, "typed", "{case}");
+        }
+        desk.answer(SaveAnswer::Cancel);
+        assert_eq!(desk.app.session.documents().len(), 1, "{case}: Cancel keeps it");
+        // And it closes the next time without another wait.
+        desk.close(desk.window_of(0));
+        assert_eq!(desk.app.dialog.as_ref().map(|d| d.name()), Some("saveChanges"), "{case}");
+        desk.answer(SaveAnswer::DontSave);
+        assert!(desk.windows.without_window(&desk.app), "{case}");
+    }
+}
