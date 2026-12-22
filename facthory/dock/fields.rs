@@ -17,10 +17,15 @@ pub(crate) struct Fields {
     writing: Vec<u64>,
     /// Windows whose close waits for that.
     closes: Vec<u64>,
+    /// Windows whose close has waited: it goes on, whatever has the focus now. Some dialogs (Go To)
+    /// take the focus back in every frame.
+    waited: Vec<u64>,
     /// The quit waits for it.
     quits: bool,
     /// The quit has waited.
     written: bool,
+    /// ... and asks something.
+    asks: bool,
 }
 
 /// What goes on now that every field has written its text.
@@ -54,11 +59,17 @@ impl SheetApp {
 
     /// The close button of `window` was pressed: whether the close waits for a field.
     pub(crate) fn a_field_holds_the_close(&mut self, window: u64) -> bool {
+        if self.fields.waited.contains(&window) {
+            self.fields.waited.retain(|w| *w != window);
+            return false;
+        }
         if !self.fields.typing.contains(&window) {
             return false;
         }
-        self.fields.writing.push(window);
-        self.fields.closes.push(window);
+        if !self.fields.closes.contains(&window) {
+            self.fields.writing.push(window);
+            self.fields.closes.push(window);
+        }
         self.bring_forward = true;
         true
     }
@@ -72,8 +83,9 @@ impl SheetApp {
         }
         self.fields.writing = self.fields.typing.clone();
         self.fields.quits = true;
-        // A minimized root draws no window at all.
+        // A minimized root draws no window at all, nor does one of a hidden app.
         ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::RequestPaintWhileHidden);
         ctx.request_repaint_of(ViewportId::ROOT);
         true
     }
@@ -89,6 +101,21 @@ impl SheetApp {
         }
         let quits = std::mem::take(&mut self.fields.quits);
         self.fields.written = quits;
-        GoesOn { closes: std::mem::take(&mut self.fields.closes), quits }
+        let closes = std::mem::take(&mut self.fields.closes);
+        self.fields.waited.clone_from(&closes);
+        GoesOn { closes, quits }
+    }
+
+    /// After a quit that waited: whether its question has come up since, which has to be seen. The
+    /// app may be hidden or behind others.
+    pub fn take_quit_question(&mut self) -> bool {
+        std::mem::take(&mut self.fields.asks)
+    }
+
+    /// A quit that waited goes on.
+    pub(crate) fn quit_after_the_fields(&mut self, ctx: &Context) {
+        self.request_quit(ctx);
+        self.fields.asks = self.dialog.is_some() || self.message.is_some();
+        ctx.request_repaint_of(ViewportId::ROOT);
     }
 }

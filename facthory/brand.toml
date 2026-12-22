@@ -652,7 +652,7 @@ phase = "after"
 why = "A question or an error that comes up with no window open gets one: a workbook from the Finder with a password, or a damaged one"
 files = "crates/ui-egui/src/doc_windows.rs"
 find = "    pub fn logic(&mut self, app: &mut SheetApp, ctx: &egui::Context) {\n"
-replace = "    pub fn logic(&mut self, app: &mut SheetApp, ctx: &egui::Context) {\n        app.watch_print_hold();\n        self.show_what_waits(app);\n"
+replace = "    pub fn logic(&mut self, app: &mut SheetApp, ctx: &egui::Context) {\n        app.watch_print_hold(ctx);\n        self.show_what_waits(app);\n"
 count = 1
 
 [[rule]]
@@ -692,7 +692,23 @@ phase = "after"
 why = "... and as the root closes, which leaves the next close a window's own"
 files = "crates/ui-egui/src/app/quit.rs"
 find = "        if self.printing.busy() {\n"
-replace = "        if self.print_holds_close() {\n"
+replace = "        if self.print_holds_close(ctx) {\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... from the app's logic too"
+files = "apps/facthorygrid/src/apple_events.rs"
+find = "fn bring_app_forward() {\n"
+replace = "pub fn bring_app_forward() {\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "The empty window that waits for a print job says so"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "        self.sync(app, &ctx);\n        let focused = self.list.active()"
+replace = "        self.sync(app, &ctx);\n        if self.list.is_empty() && self.quit_with_last_window && app.printing.busy() {\n            app.show_print_hold(ui);\n        }\n        let focused = self.list.active()"
 count = 1
 
 [[rule]]
@@ -738,7 +754,7 @@ replace = """
             }
         }
         if goes_on.quits {
-            app.request_quit(&ctx);
+            app.quit_after_the_fields(&ctx);
             requested = app.session.active_window();
         }
         let target = requested.or_else(|| self.list.active().and_then(|id| self.list.get(id).copied()));
@@ -855,6 +871,10 @@ replace = """
                 self.windows.show_a_window(&mut self.app);
             }
             self.windows.fills_screen(self.dock.as_ref().is_some_and(facthory_dock::Dock::fills_screen));
+            // The question of a quit that waited for a text field, as `poll` does for the others.
+            if self.app.take_quit_question() {
+                apple_events::bring_app_forward();
+            }
 """
 count = 1
 

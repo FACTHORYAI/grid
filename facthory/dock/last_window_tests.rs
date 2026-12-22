@@ -248,3 +248,75 @@ fn text_still_being_typed_is_written_and_asked_about() {
         assert!(desk.windows.without_window(&desk.app), "{case}");
     }
 }
+
+/// Dialogs that take the focus back in every frame (Go To) or as they open: the close button still
+/// closes the window, or asks, and so does Quit.
+#[test]
+fn a_dialog_that_keeps_the_focus_does_not_hold_the_close_for_ever() {
+    for dialog in ["goTo", "defineName", "insertLink"] {
+        for dirty in [false, true] {
+            for quit in [false, true] {
+                let case = format!("{dialog}, unsaved: {dirty}, quit: {quit}");
+                let mut desk = Desk::new(false);
+                if dirty {
+                    desk.app.run("cell.set", json!({"cell": "A1", "input": "x"})).unwrap();
+                }
+                desk.app.open_dialog(dialog, json!({}));
+                desk.frames(4);
+                if quit {
+                    desk.frame_with(|app, ctx| app.request_quit(ctx));
+                } else {
+                    desk.close(desk.window_of(0));
+                }
+                desk.frames(4);
+                if dirty {
+                    assert_eq!(desk.app.dialog.as_ref().map(|d| d.name()), Some("saveChanges"), "{case}");
+                } else if quit {
+                    assert!(desk.app.allow_close, "{case}");
+                } else {
+                    assert!(desk.windows.without_window(&desk.app), "{case}");
+                }
+            }
+        }
+    }
+}
+
+/// Windows and Linux: the last window closed over a print job that never ends. The empty window says
+/// what it waits for, and closing it counts once the job has run for 15 seconds.
+#[test]
+fn closing_the_empty_window_leaves_a_print_job_that_never_ends() {
+    let press = |desk: &mut Desk| {
+        super::INFOS.with(|i| i.borrow_mut().entry(ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close));
+        desk.frame_with(|_, _| {})
+    };
+    let held = |sent: &[(ViewportId, ViewportCommand)]| sent_to(sent, ViewportId::ROOT, &ViewportCommand::CancelClose);
+    let mut desk = Desk::new(true);
+    let _job = print_for_ever(&mut desk);
+    desk.close(desk.window_of(0));
+    desk.answer(SaveAnswer::DontSave);
+    assert!(desk.app.session.documents().is_empty() && desk.app.printing.busy());
+
+    let sent = press(&mut desk);
+    assert!(held(&sent) && !desk.app.allow_close && desk.app.printing.busy(), "before the 15 seconds it waits: {sent:?}");
+    // A frame is a sixtieth of a second here.
+    desk.frames(16 * 60);
+    assert!(!desk.app.allow_close && desk.app.printing.busy(), "and it does not leave the job by itself");
+    let sent = press(&mut desk);
+    assert!(desk.app.allow_close && !desk.app.printing.busy(), "{sent:?}");
+}
+
+/// Quit while the app is hidden (Cmd+H): the hidden window is asked for the frame in which the field
+/// writes its text, and the question brings the app to the front.
+#[test]
+fn a_quit_that_waits_for_a_field_goes_on_while_the_app_is_hidden() {
+    let mut desk = Desk::new(false);
+    desk.app.grid.renaming_tab = Some(0);
+    desk.app.grid.rename_text = "typed".into();
+    desk.frames(3);
+    let sent = desk.frame_with(|app, ctx| app.request_quit(ctx));
+    assert!(sent_to(&sent, ViewportId::ROOT, &ViewportCommand::RequestPaintWhileHidden), "{sent:?}");
+    desk.frames(2);
+    assert_eq!(desk.app.dialog.as_ref().map(|d| d.name()), Some("saveChanges"));
+    assert!(desk.app.take_quit_question(), "the app comes forward with the question");
+    assert!(!desk.app.take_quit_question(), "once");
+}

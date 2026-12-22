@@ -235,7 +235,9 @@ Text still being typed in a cell or a field is entered before a close or a quit 
 does not take from them.
 
 Quitting always ends. While a print job is still being sent, Quit says so and Quit again goes on
-without it (`facthory/dock/print_hold.rs`). As the app leaves, a downloaded update is handed over
+without it (`facthory/dock/print_hold.rs`). On Windows and Linux the last window stays while a job
+is being sent and says so; once the job has run for 15 seconds, closing it again ends the app
+without the job. As the app leaves, a downloaded update is handed over
 first, then the print job has a few seconds, and a watch ends the process after ten.
 
 ## The check
