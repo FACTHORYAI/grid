@@ -588,10 +588,10 @@ count = 2
 # shows as text only: its module, and one call before the app's name.
 [[rule]]
 phase = "after"
-why = "The About box's logo: its module"
+why = "The About box's logo: its module; and the app reaches updates_ui.rs, to hand over the updater"
 files = "crates/ui-egui/src/lib.rs"
 find = "mod updates_ui;\n"
-replace = "mod updates_ui;\nmod facthory_logo;\n"
+replace = "pub mod updates_ui;\nmod facthory_logo;\n"
 count = 1
 
 [[rule]]
@@ -601,6 +601,192 @@ files = "crates/ui-egui/src/dialogs/about.rs"
 find = "        _ => {\n            ui.heading(crate::channel::name());\n"
 replace = "        _ => {\n            crate::facthory_logo::show(ui);\n            ui.heading(crate::channel::name());\n"
 count = 1
+
+# ---------------------------------------------------------------------------------------------
+# macOS: the app stays in the Dock when its last window closes, and a click on its icon opens a
+# window again (facthory/dock/). Upstream hides its window then and does not answer the click;
+# Windows and Linux quit with the last window. The crate answers the click, `last_window.rs` is
+# the window it opens, and these rules call them.
+
+[[rule]]
+phase = "after"
+why = "The module for the window a click in the Dock opens"
+files = "crates/ui-egui/src/doc_windows.rs"
+find = "use crate::viewports::{CASCADE_STEP, Viewports, WindowEvent};\n"
+replace = "use crate::viewports::{CASCADE_STEP, Viewports, WindowEvent};\n\nmod last_window;\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "Its tests use upstream's window rig"
+files = "crates/ui-egui/tests/doc_windows.rs"
+find = "use serde_json::json;\n\nthread_local! {\n"
+replace = """
+use serde_json::json;
+
+#[path = "doc_windows/last_window.rs"]
+mod last_window;
+
+thread_local! {
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "The app takes the crate that answers the Dock, and winit's macOS options (already in Cargo.lock)"
+files = "apps/facthorygrid/Cargo.toml"
+find = "fmv-macos-events = \"=0.1.0\"\n"
+replace = """
+fmv-macos-events = "=0.1.0"
+# Facthory's: the clicks on a running app's Dock icon (facthory/dock/), and the start without a
+# window after an update, which leaves the app in use in front.
+facthory-dock = { path = "../../crates/dock" }
+winit = { version = "0.30", default-features = false }
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... which has a place in the layers: it depends on no crate of the workspace"
+files = "xtask/src/layers.rs"
+find = "    (\"xtask\", Class::Exempt),\n];\n"
+replace = "    (\"xtask\", Class::Exempt),\n    (\"facthory-dock\", Class::Exempt),\n];\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "The app keeps the registration for the Dock's clicks"
+files = "apps/facthorygrid/src/main.rs"
+find = "    apple_events: fmv_macos_events::Inbox,\n"
+replace = """
+    apple_events: fmv_macos_events::Inbox,
+    /// The clicks on the app's Dock icon, which open a window when none is open.
+    #[cfg(target_os = "macos")]
+    dock: Option<facthory_dock::Dock>,
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... which it makes before the event loop starts; started without a window, the app leaves the one in use in front"
+files = "apps/facthorygrid/src/main.rs"
+find = "    #[cfg(target_os = \"macos\")]\n    let apple_events = &apple_events;\n"
+replace = """
+    #[cfg(target_os = "macos")]
+    let apple_events = &apple_events;
+    #[cfg(target_os = "macos")]
+    let dock_wakes: std::rc::Rc<std::cell::OnceCell<egui::Context>> = std::rc::Rc::default();
+    #[cfg(target_os = "macos")]
+    let dock = std::cell::Cell::new(facthory_dock::Dock::install({
+        let wakes = dock_wakes.clone();
+        move || {
+            if let Some(ctx) = wakes.get() {
+                ctx.request_repaint();
+            }
+        }
+    }));
+    #[cfg(target_os = "macos")]
+    if facthory_update::starts_without_window() {
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        options.event_loop_builder = Some(Box::new(|b| {
+            b.with_activate_ignoring_other_apps(false);
+        }));
+    }
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... and hands to the app"
+files = "apps/facthorygrid/src/main.rs"
+find = "                let windows = DocWindows::new(&mut app, window_builder.clone(), DocWindows::platform_quits_with_last_window());\n"
+replace = """
+                let windows = DocWindows::new(&mut app, window_builder.clone(), DocWindows::platform_quits_with_last_window());
+                #[cfg(target_os = "macos")]
+                let _ = dock_wakes.set(cc.egui_ctx.clone());
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... as its field"
+files = "apps/facthorygrid/src/main.rs"
+find = "                    apple_events: apple_events.connect(&cc.egui_ctx),\n"
+replace = "                    apple_events: apple_events.connect(&cc.egui_ctx),\n                    #[cfg(target_os = \"macos\")]\n                    dock: dock.take(),\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "A click in the Dock opens a window"
+files = "apps/facthorygrid/src/main.rs"
+find = "            apple_events::poll(&self.apple_events, &mut self.app, ctx);\n"
+replace = """
+            apple_events::poll(&self.apple_events, &mut self.app, ctx);
+            if self.dock.as_ref().is_some_and(facthory_dock::Dock::take_click) {
+                self.windows.show_a_window(&mut self.app);
+            }
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... and a ready update installs while none is open"
+files = "apps/facthorygrid/src/main.rs"
+find = "        self.windows.logic(&mut self.app, ctx);\n"
+replace = """
+        self.windows.logic(&mut self.app, ctx);
+        // An update that is ready installs while no window is open; the app starts again without one.
+        if facthory_update::idle(ctx, self.windows.without_window(&self.app)) {
+            self.app.request_quit(ctx);
+        }
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "The start after an update that was installed without a window opens none"
+files = "apps/facthorygrid/src/main.rs"
+find = "    if app.session.documents().is_empty() {\n        app.session.new_workbook();\n"
+replace = "    if app.session.documents().is_empty() && !facthory_update::starts_without_window() {\n        app.session.new_workbook();\n"
+count = 1
+
+[[rule]]
+phase = "after"
+why = "... by its launch argument, which is no workbook"
+files = "apps/facthorygrid/src/main.rs"
+find = "            a if a.starts_with(\"-psn_\") => {}\n"
+replace = """
+            a if a.starts_with("-psn_") => {}
+            // The start after an update installed with no window open (`facthory_update::idle`).
+            facthory_update::WITHOUT_WINDOW => {}
+"""
+count = 1
+
+[[rule]]
+phase = "after"
+why = "The menu bar's dialogs show in a window"
+files = "apps/facthorygrid/src/native_menu.rs"
+find = "            // Text selection belongs to the inline editor, not the worksheet clipboard/undo.\n"
+replace = """
+            // With no window open, a dialog and the answer to Check for Updates… show in a new one.
+            if app.session.documents().is_empty() && (id.starts_with("dialog:") || id == "app.checkForUpdates") {
+                app.run_or_alert("file.new", json!({}));
+            }
+            // Text selection belongs to the inline editor, not the worksheet clipboard/undo.
+"""
+count = 1
+
+[[copy]]
+from = "dock/crate"
+to = "crates/dock"
+
+[[copy]]
+from = "dock/last_window.rs"
+to = "crates/ui-egui/src/doc_windows/last_window.rs"
+
+[[copy]]
+from = "dock/last_window_tests.rs"
+to = "crates/ui-egui/tests/doc_windows/last_window.rs"
 
 # The updater (facthory/update/facthory_update.rs, copied below): its module and its calls from
 # main.rs. It needs no dependency the app lacks.
@@ -614,18 +800,28 @@ count = 1
 
 [[rule]]
 phase = "after"
-why = "The updater starts with the app, in runs that keep preferences"
+why = "The updater starts with the app, in runs that keep preferences; Help ▸ Check for Updates… asks it, and its notice shows in the window in use"
 files = "apps/facthorygrid/src/main.rs"
 find = "    app.watch_desktop_theme();\n"
-replace = "    app.watch_desktop_theme();\n    facthory_update::start(\"Facthory Grid\", config_dir().filter(|_| prefs_enabled()));\n"
+replace = "    app.watch_desktop_theme();\n    facthory_update::start(\"Facthory Grid\", config_dir().filter(|_| prefs_enabled()));\n    app.set_updater(facthorygrid_ui_egui::updates_ui::Updater { check: facthory_update::check_now, notice: facthory_update::notice });\n"
 count = 1
 
 [[rule]]
 phase = "after"
-why = "The updater's notice"
-files = "apps/facthorygrid/src/main.rs"
-find = "        self.windows.show(&mut self.app, ui);\n"
-replace = "        self.windows.show(&mut self.app, ui);\n        facthory_update::ui(ui.ctx());\n"
+why = "The updater's notice shows in the window in use, which is not always the root"
+files = "crates/ui-egui/src/app.rs"
+find = """
+        // The update flow and the framework dialogs run once per frame, in the root window.
+        if ctx.viewport_id() == egui::ViewportId::ROOT {
+            #[cfg(not(target_arch = "wasm32"))]
+            updates_ui::show(self, &ctx);
+"""
+replace = """
+        #[cfg(not(target_arch = "wasm32"))]
+        updates_ui::show(self, &ctx);
+        // The framework dialogs run once per frame, in the root window.
+        if ctx.viewport_id() == egui::ViewportId::ROOT {
+"""
 count = 1
 
 [[rule]]

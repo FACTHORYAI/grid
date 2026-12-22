@@ -256,9 +256,10 @@ an independent check against Excel-computed results is still to come, so check c
 **Can several people edit one workbook at the same time?** Not in Facthory Grid. Use Facthory's
 workspace for that (section 7).
 
-**How do I update?** Facthory Grid checks for a new version once a day, downloads it in the
-background and installs it when you quit (or right away with **Restart now**); your settings are
-kept. Linux `.deb` and `.rpm` installs update with your package manager.
+**How do I update?** Facthory Grid looks for a new version when it starts and once a day,
+downloads it in the background and installs it when you quit (or right away with **Restart to
+update**); your settings are kept. On a Mac it also installs while no window is open. **Help ▸ Check
+for Updates** looks at once. Linux `.deb` and `.rpm` installs update with your package manager.
 
 ---
 
